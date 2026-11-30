@@ -50,4 +50,6 @@ docs:
 	mkdir -p docs && \
 	env -u VIRTUAL_ENV uv run python -c "from privacy_filter.core.service import app; import json; json.dump(app.openapi(), open('openapi.json', 'w'), indent=2)" && \
 	npx --yes -p @redocly/cli@2.5.0 -p styled-components@6.4.3 redocly build-docs openapi.json -o docs/index.html && \
+	sed 's/[[:blank:]]*$$//' docs/index.html > docs/index.html.tmp && \
+	mv docs/index.html.tmp docs/index.html && \
 	rm -f openapi.json

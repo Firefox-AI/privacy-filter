@@ -1,3 +1,4 @@
+from pydantic import PositiveInt
 from pydantic_settings import BaseSettings
 
 
@@ -7,6 +8,7 @@ class Env(BaseSettings):
 
     MASTER_KEY: str = "sk-default"
     MODEL_ID: str = "openai/privacy-filter"
+    MAX_ITEM_TOKENS: PositiveInt = 8192
 
     # Logging
     LOG_JSON: bool = False  # Set to True for GKE deployment

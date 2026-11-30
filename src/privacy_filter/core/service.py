@@ -44,7 +44,7 @@ _log = logging.getLogger(__name__)
 @serve.ingress(app)
 class PrivacyFilterService:
     def __init__(self) -> None:
-        from privacy_filter.core.logger import logger, setup_logger
+        from privacy_filter.core.logger import setup_logger
 
         setup_logger()
 
@@ -61,7 +61,30 @@ class PrivacyFilterService:
         _log.info("privacy-filter model loaded")
 
     def _classify_one(self, text: str, threshold: float) -> FilterResult:
-        raw = self.classifier(text)
+        tokenizer = self.classifier.tokenizer
+        if tokenizer is None:
+            raise RuntimeError("Token classifier has no tokenizer")
+        limit = min(env.MAX_ITEM_TOKENS, tokenizer.model_max_length)
+        try:
+            token_count = len(
+                tokenizer.encode(text, truncation=True, max_length=limit + 1)
+            )
+            if token_count > limit:
+                raise HTTPException(
+                    413, f"Each item can contain at most {limit} tokens."
+                )
+            raw = self.classifier(text)
+        except (MemoryError, RuntimeError) as exc:
+            from torch import OutOfMemoryError
+
+            if not isinstance(exc, (MemoryError, OutOfMemoryError)) and (
+                "DefaultCPUAllocator: can't allocate memory" not in str(exc)
+            ):
+                raise
+            raise HTTPException(
+                503,
+                "Privacy Filter is temporarily out of memory. Please try again later.",
+            ) from None
         spans = [
             Span(
                 category=ent["entity_group"],
@@ -73,7 +96,7 @@ class PrivacyFilterService:
             for ent in raw
             if float(ent["score"]) >= threshold
         ]
-        return FilterResult(spans=spans, masked_text=None)
+        return FilterResult(spans=spans, masked_text=None, tokens=token_count)
 
     @app.exception_handler(HTTPException)
     async def log_and_handle_http_exception(request: Request, exc: HTTPException):
@@ -84,7 +107,14 @@ class PrivacyFilterService:
         return await http_exception_handler(request, exc)
 
     # Don't use async here - allows Ray to manage worker threadpools
-    @app.post("/privacy-filter", responses={401: {"description": "Invalid API key"}})
+    @app.post(
+        "/privacy-filter",
+        responses={
+            401: {"description": "Invalid API key"},
+            413: {"description": "An item exceeds the model input limit"},
+            503: {"description": "Insufficient memory for inference"},
+        },
+    )
     def privacy_filter(
         self, req: Annotated[FilterRequest, Security(authorize_request)]
     ) -> FilterResponse:
