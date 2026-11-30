@@ -18,6 +18,7 @@ class Span(BaseModel):
 class FilterResult(BaseModel):
     masked_text: str | None
     spans: list[Span]
+    tokens: int
 
 
 class FilterResponse(BaseModel):

@@ -48,6 +48,8 @@ docker run --rm -p 8080:8080 privacy-filter:local
 
 `MODEL_ID` changes the model loaded by the Serve actor. It defaults to `openai/privacy-filter`.
 `MASTER_KEY` sets the API key required by `POST /privacy-filter`.
+`MAX_ITEM_TOKENS` caps the tokens per input item. The
+service returns HTTP 413 if any item exceeds this limit or the model's input limit, whichever is lower. A recoverable inference allocation failure returns HTTP 503.
 
 ```bash
 MASTER_KEY=sk-default MODEL_ID=openai/privacy-filter make serve
@@ -86,6 +88,7 @@ Response shape:
   "results": [
     {
       "masked_text": "Email [EMAIL] or call [PHONE].",
+      "tokens": 12,
       "spans": [
         {
           "category": "email",
@@ -101,6 +104,8 @@ Response shape:
   "num_items": 1
 }
 ```
+
+Each result's `tokens` field counts the model tokens in the original input item.
 
 Swagger UI is available at `http://localhost:8080/docs` when the service is running.
 
