@@ -20,6 +20,7 @@ RUN uv pip install --system \
       --extra-index-url https://pypi.org/simple \
       "ray[serve]==2.50.1" \
       fastapi \
+      httpx \
       loguru \
       pydantic \
       pydantic-settings \
