@@ -16,7 +16,6 @@ class Env(BaseSettings):
     LOG_FILE: str = "logs/privacy_filter.log"
     LOG_ROTATION: str = "500 MB"
     LOG_COMPRESSION: str = "zip"
-    HTTPX_LOGGING: bool = True
     ASYNCPG_LOGGING: bool = True
 
 

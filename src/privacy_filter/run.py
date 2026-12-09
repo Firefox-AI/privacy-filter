@@ -1,8 +1,5 @@
 """Local entrypoint for the privacy-filter Ray Serve application."""
 
-import logging
-import os
-
 from ray import serve
 
 from privacy_filter.core.config import env

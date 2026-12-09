@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request, Security
 from fastapi.exception_handlers import http_exception_handler
 from ray import serve
+from ray.serve.schema import LoggingConfig
 from starlette.responses import JSONResponse
 
 from privacy_filter.core.classes import (
@@ -40,7 +41,19 @@ app = FastAPI(title="privacy-filter", version="0.1.0")
 _log = logging.getLogger(__name__)
 
 
-@serve.deployment(ray_actor_options={"num_cpus": 2})
+@app.middleware("http")
+async def handle_unexpected_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        _log.error("Unhandled Privacy Filter request failure")
+        return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+
+
+@serve.deployment(
+    ray_actor_options={"num_cpus": 2},
+    logging_config=LoggingConfig(enable_access_log=False),
+)
 @serve.ingress(app)
 class PrivacyFilterService:
     def __init__(self) -> None:
@@ -101,9 +114,7 @@ class PrivacyFilterService:
     @app.exception_handler(HTTPException)
     async def log_and_handle_http_exception(request: Request, exc: HTTPException):
         """Logs HTTPExceptions"""
-        _log.error(
-            f"HTTPException for {request.method} {request.url.path} -> status={exc.status_code} detail={exc.detail}",
-        )
+        _log.error("Privacy Filter request failed with status %s", exc.status_code)
         return await http_exception_handler(request, exc)
 
     # Don't use async here - allows Ray to manage worker threadpools

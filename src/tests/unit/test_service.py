@@ -1,13 +1,17 @@
 import importlib.metadata
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from ray import serve
 from torch import OutOfMemoryError
 
 from privacy_filter.core.classes import FilterRequest, Span
+from privacy_filter.core.config import env
 from privacy_filter.core.masking import mask_text
-from privacy_filter.core.service import PrivacyFilterService
+from privacy_filter.core.service import PrivacyFilterService, app
 
 
 def test_mask_text_replaces_spans_from_right_to_left() -> None:
@@ -142,3 +146,30 @@ def test_filter_returns_503_on_oom_and_can_accept_another_request(filter_service
     assert exc.value.status_code == 503
     response = filter_service.privacy_filter(request)
     assert response.results[0].masked_text == request.items[0]
+
+
+@pytest.mark.parametrize("status_code", [400, 500])
+def test_filter_errors_do_not_log_exception_text(
+    filter_service, caplog, monkeypatch, status_code
+):
+    canary = "private-inference-canary"
+    failure = HTTPException(400, canary) if status_code == 400 else RuntimeError(canary)
+    filter_service.classifier.side_effect = failure
+
+    # Ray injects the replica instance for ingress routes. Exercise the same
+    # app and middleware without starting a cluster or loading the model.
+    monkeypatch.setattr(
+        serve,
+        "get_replica_context",
+        lambda: SimpleNamespace(servable_object=filter_service),
+    )
+    monkeypatch.setattr(env, "MASTER_KEY", "test-key")
+    response = TestClient(app).post(
+        "/privacy-filter",
+        headers={"x-pf-api-key": "test-key"},
+        json={"items": [canary]},
+    )
+
+    assert response.status_code == status_code
+    assert "Privacy Filter request fail" in caplog.text
+    assert canary not in caplog.text
