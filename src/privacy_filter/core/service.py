@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request, Security
 from fastapi.exception_handlers import http_exception_handler
 from ray import serve
+from ray.serve.schema import LoggingConfig
 from starlette.responses import JSONResponse
 
 from privacy_filter.core.classes import (
@@ -49,7 +50,10 @@ async def handle_unexpected_errors(request: Request, call_next):
         return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
 
 
-@serve.deployment(ray_actor_options={"num_cpus": 2})
+@serve.deployment(
+    ray_actor_options={"num_cpus": 2},
+    logging_config=LoggingConfig(enable_access_log=False),
+)
 @serve.ingress(app)
 class PrivacyFilterService:
     def __init__(self) -> None:

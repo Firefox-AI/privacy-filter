@@ -7,10 +7,7 @@ from privacy_filter.core.service import deployment
 
 
 def main() -> None:
-    serve.start(
-        http_options={"host": env.HOST, "port": env.PORT},
-        logging_config={"enable_access_log": False},
-    )
+    serve.start(http_options={"host": env.HOST, "port": env.PORT})
     serve.run(
         deployment,
         name="privacy-filter",
